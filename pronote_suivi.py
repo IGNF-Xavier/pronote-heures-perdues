@@ -24,7 +24,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-__version__ = "0.9"
+__version__ = "0.9.1"
 
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
@@ -459,6 +459,16 @@ def heures_formulaire(cours):
     return max(1, int(sum(l["duree_h"] or 0 for l in cours) + 0.5))
 
 
+def chemin_lien(chemin, dossier_excel):
+    """Lien relatif au classeur, pour qu'il reste valable si le dossier est déplacé
+    (chemin complet seulement si le classeur est sur un autre disque)."""
+    import os
+    try:
+        return os.path.relpath(Path(chemin).resolve(), dossier_excel).replace("\\", "/")
+    except ValueError:
+        return str(Path(chemin).resolve())
+
+
 def captures_fcpe(decl, sem_dir, cible):
     """Copies des captures pour justificatifs : bandeau du haut (noms, photo) retiré et
     cours déclarés entourés en rouge. Les captures d'origine ne sont pas modifiées."""
@@ -492,7 +502,6 @@ def captures_fcpe(decl, sem_dir, cible):
 
 
 def onglets_fcpe(wb, lignes, sem_dir, sortie, jusqu_au):
-    import os
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter as L
 
@@ -514,7 +523,7 @@ def onglets_fcpe(wb, lignes, sem_dir, sortie, jusqu_au):
 
     def lien(cellule, chemin, texte):
         cellule.value = texte
-        cellule.hyperlink = os.path.relpath(chemin, sortie.parent).replace("\\", "/")
+        cellule.hyperlink = chemin_lien(chemin, sortie.parent)
         cellule.font = lien_police
 
     ws = wb.create_sheet("Saisie FCPE", 1)
@@ -954,12 +963,13 @@ def analyse(args, dossier):
     miniatures = dossier / "_miniatures"
     miniatures.mkdir(exist_ok=True)
     r = 2
+    liens_captures = []     # renseignés une fois l'emplacement du classeur connu
     for lundi in semaines:
         png = sem_dir / f"{lundi.isoformat()}.png"
         wc.cell(r, 1, lundi).number_format = "dd/mm/yyyy"
         if png.exists():
             lien = wc.cell(r, 2, png.name)
-            lien.hyperlink = str(png.resolve())
+            liens_captures.append((lien, png))
             lien.font = Font(color="0563C1", underline="single")
             im = Image.open(png)
             im.thumbnail((640, 420))
@@ -976,6 +986,8 @@ def analyse(args, dossier):
         while sortie.with_name(f"{sortie.stem}_v{k}{sortie.suffix}").exists():
             k += 1
         sortie = sortie.with_name(f"{sortie.stem}_v{k}{sortie.suffix}")
+    for cellule, png in liens_captures:
+        cellule.hyperlink = chemin_lien(png, sortie.resolve().parent)
     capture_le = max(dt.date.fromtimestamp(f.stat().st_mtime) for f in fichiers)
     resume_fcpe = onglets_fcpe(wb, lignes, sem_dir, sortie.resolve(), min(capture_le, dt.date.today()))
     wb.save(sortie)
