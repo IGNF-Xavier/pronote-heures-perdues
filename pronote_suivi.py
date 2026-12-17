@@ -24,7 +24,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-__version__ = "0.9.2"
+__version__ = "0.9.3"
 
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
@@ -744,7 +744,8 @@ def analyse(args, dossier):
             f'COUNTIFS({rng(cle_col)},$A{i},{rng(CAT)},"{crit}"{extra})')
         entete(ws, 1, [titre_cle] + ent + (["Inclus dans le total ?", "Heures assurées (prévues − perdues, h)"]
                                            if brut else [])
-               + ["Cours prévus (nb)", "Cours perdus (nb)", "Cours rattrapés (nb)", "% de cours perdus"])
+               + ["Cours prévus (nb)", "Cours perdus (nb)", "Cours rattrapés (nb)", "% de cours perdus (brut)",
+                  "Cours réellement perdus (nb)", "% de cours réellement perdus"])
         n = len(valeurs)
         for i, v in enumerate(valeurs, 2):
             c = ws.cell(i, 1, v)
@@ -754,7 +755,7 @@ def analyse(args, dossier):
             if brut:
                 ws.cell(i, 13, "Non" if norm(v).strip() in EXCLUES else "Oui")
                 if ws.cell(i, 13).value == "Non":
-                    for jj in range(1, base + 4):
+                    for jj in range(1, base + 6):
                         ws.cell(i, jj).font = Font(italic=True, color="808080")
             ws.cell(i, 2, f'=SUMIF({rng(cle_col)},$A{i},{rng(D)})-{k(RATTRAPAGE)}')
             ws.cell(i, 3, "=" + k("Prof absent"))
@@ -773,6 +774,8 @@ def analyse(args, dossier):
             ws.cell(i, base + 1, "=" + "+".join(nb_cours(i, c) for c in PERDUES))
             ws.cell(i, base + 2, "=" + nb_cours(i, RATTRAPAGE))
             ws.cell(i, base + 3, f"=IF({L(base)}{i}=0,0,{L(base + 1)}{i}/{L(base)}{i})")
+            ws.cell(i, base + 4, f"=MAX({L(base + 1)}{i}-{L(base + 2)}{i},0)")
+            ws.cell(i, base + 5, f"=IF({L(base)}{i}=0,0,{L(base + 4)}{i}/{L(base)}{i})")
         t = n + 2
         ws.cell(t, 1, "TOTAL")
         for j in range(2, 11):
@@ -788,7 +791,9 @@ def analyse(args, dossier):
             ws.cell(t, j, f'=SUMIF($M$2:$M${t - 1},"Oui",{L(j)}2:{L(j)}{t - 1})' if brut
                     else f"=SUM({L(j)}2:{L(j)}{t - 1})")
         ws.cell(t, base + 3, f"=IF({L(base)}{t}=0,0,{L(base + 1)}{t}/{L(base)}{t})")
-        for j in range(1, base + 4):
+        ws.cell(t, base + 4, f"=MAX({L(base + 1)}{t}-{L(base + 2)}{t},0)")
+        ws.cell(t, base + 5, f"=IF({L(base)}{t}=0,0,{L(base + 4)}{t}/{L(base)}{t})")
+        for j in range(1, base + 6):
             ws.cell(t, j).font = Font(bold=True)
             ws.cell(t, j).fill = fond_tot
         for r in range(2, t + 1):
@@ -799,10 +804,11 @@ def analyse(args, dossier):
             ws.cell(r, 11).number_format = ws.cell(r, 12).number_format = "0.0%"
             for j in range(base, base + 3):
                 ws.cell(r, j).number_format = "0"
-            ws.cell(r, base + 3).number_format = "0.0%"
+            ws.cell(r, base + 3).number_format = ws.cell(r, base + 5).number_format = "0.0%"
+            ws.cell(r, base + 4).number_format = "0"
         ws.freeze_panes = "B2"
         ws.column_dimensions["A"].width = 34
-        for j in range(2, base + 4):
+        for j in range(2, base + 6):
             ws.column_dimensions[L(j)].width = 15
         if brut and EXCLUES:
             ws.cell(t + 1, 1, "Matières en gris : affichées mais exclues du TOTAL, de la Synthèse et de "
@@ -818,13 +824,13 @@ def analyse(args, dossier):
     from openpyxl.drawing.line import LineProperties
     from openpyxl.drawing.text import CharacterProperties, Paragraph, ParagraphProperties
 
-    # ---- tableau de données dédié aux graphiques (colonnes T:Y) ------------------------------
+    # ---- tableau de données dédié aux graphiques (colonnes V:AA) ------------------------------
     # matières incluses seulement (la vie de classe etc. sont hors graphiques), ordre inversé
     # pour que la 1re matière soit en haut sans retourner l'axe, #N/A à la place de 0 pour ne
     # pas afficher d'étiquettes « 0,0 ».
     lignes_incl = [(i, v) for i, v in enumerate(matieres, 2) if norm(v).strip() not in EXCLUES]
     lignes_incl.reverse()
-    CG = 20   # colonne T (après les colonnes de nombre de cours)
+    CG = 22   # colonne V (après les colonnes de nombre de cours)
     titres_g = ["Données des graphiques (matières incluses)", "Heures assurées", "Heures perdues",
                 "% perdu brut", "% perdu net (après rattrapage)", "Total prévu (valeur à droite des barres)"]
     for j, t in enumerate(titres_g):
@@ -938,6 +944,7 @@ def analyse(args, dossier):
         ("TOTAL heures perdues", "=SUM(B8:B11)", "=SUM(C8:C11)"),
         ("Heures rattrapées (déplacé / modifié)", "=B5", "=C5"),
         ("SOLDE NET (rattrapées − perdues)", "=B13-B12", "=C13-C12"),
+        ("HEURES ET COURS RÉELLEMENT PERDUS (perdus − rattrapés)", "=MAX(B12-B13,0)", "=MAX(C12-C13,0)"),
         ("", None, None),
         ("Heures perdues appariées à un rattrapage identifié",
          f'=SUMIF({rng(COMP)},"Oui",{rng(DUR)})', f'=COUNTIFS({rng(COMP)},"Oui",{rng(INC)},"Oui")'),
@@ -1030,6 +1037,91 @@ def analyse(args, dossier):
         cellule.hyperlink = chemin_lien(png, sortie.resolve().parent)
     capture_le = max(dt.date.fromtimestamp(f.stat().st_mtime) for f in fichiers)
     resume_fcpe = onglets_fcpe(wb, lignes, sem_dir, sortie.resolve(), min(capture_le, dt.date.today()))
+
+    # ------------------------------------------------------------ Bilan par matière (cours)
+    wbm = wb.create_sheet("Bilan par matière", 1)
+    wbm["A1"] = "Bilan par matière : cours prévus, réellement perdus, pourcentage"
+    wbm["A1"].font = Font(bold=True, size=14)
+    wbm["A2"] = ("Cours réellement perdus = cours perdus (prof absent, annulé, grève…) moins cours rattrapés "
+                 "(déplacés ou modifiés) de la même matière, sans descendre sous zéro. Pourcentage = cours "
+                 "réellement perdus ÷ cours prévus. Un cours dure environ 55 minutes : les heures sont données à "
+                 "droite. Les chiffres se recalculent à partir des onglets Par matière et Détail.")
+    wbm.merge_cells("A2:I2")
+    wbm["A2"].alignment = Alignment(wrap_text=True, vertical="top")
+    wbm.row_dimensions[2].height = 62
+    entete(wbm, 4, ["Matière", "Cours prévus", "Cours perdus", "Cours rattrapés", "Cours réellement perdus",
+                    "% de cours réellement perdus", "Heures prévues", "Heures réellement perdues",
+                    "% d'heures réellement perdues"])
+    wbm.row_dimensions[4].height = 48
+    pm = {}
+    for l in lignes:
+        if not l["matiere"] or norm(l["matiere"]).strip() in EXCLUES:
+            continue
+        d = pm.setdefault(l["matiere"], [0, 0, 0])
+        d[0] += l["categorie"] != RATTRAPAGE
+        d[1] += l["categorie"] in PERDUES
+        d[2] += l["categorie"] == RATTRAPAGE
+    ordre = sorted(pm, key=lambda m: (-(max(pm[m][1] - pm[m][2], 0) / pm[m][0] if pm[m][0] else 0), m))
+    rang = {m: 2 + k for k, m in enumerate(matieres)}       # ligne de la matière dans « Par matière »
+    P_ = "'Par matière'!"
+    cn = 15                                                  # 1re colonne des nombres de cours
+    for r, m in enumerate(ordre, 5):
+        i = rang[m]
+        wbm.cell(r, 1, m)
+        wbm.cell(r, 2, f"={P_}{L(cn)}{i}")
+        wbm.cell(r, 3, f"={P_}{L(cn + 1)}{i}")
+        wbm.cell(r, 4, f"={P_}{L(cn + 2)}{i}")
+        wbm.cell(r, 5, f"=MAX(C{r}-D{r},0)")
+        wbm.cell(r, 6, f"=IF(B{r}=0,0,E{r}/B{r})")
+        wbm.cell(r, 7, f"={P_}B{i}")
+        wbm.cell(r, 8, f"=MAX({P_}G{i}-{P_}H{i},0)")
+        wbm.cell(r, 9, f"=IF(G{r}=0,0,H{r}/G{r})")
+    fin_ = 4 + len(ordre)
+    t_ = fin_ + 1
+    wbm.cell(t_, 1, "TOTAL")
+    for j, src in ((2, cn), (3, cn + 1), (4, cn + 2)):
+        wbm.cell(t_, j, f"={P_}{L(src)}{tm}")
+    wbm.cell(t_, 5, f"=MAX(C{t_}-D{t_},0)")
+    wbm.cell(t_, 6, f"=IF(B{t_}=0,0,E{t_}/B{t_})")
+    wbm.cell(t_, 7, f"={P_}B{tm}")
+    wbm.cell(t_, 8, f"=MAX({P_}G{tm}-{P_}H{tm},0)")
+    wbm.cell(t_, 9, f"=IF(G{t_}=0,0,H{t_}/G{t_})")
+    for j in range(1, 10):
+        wbm.cell(t_, j).font, wbm.cell(t_, j).fill = Font(bold=True), fond_tot
+    for r in range(5, t_ + 1):
+        for j in (2, 3, 4, 5):
+            wbm.cell(r, j).number_format = "0"
+        for j in (7, 8):
+            wbm.cell(r, j).number_format = "0.0"
+        wbm.cell(r, 6).number_format = wbm.cell(r, 9).number_format = "0.0%"
+        wbm.cell(r, 5).font = Font(bold=True)
+        wbm.cell(r, 6).font = Font(bold=True)
+    from openpyxl.formatting.rule import DataBarRule
+    if ordre:
+        wbm.conditional_formatting.add(f"F5:F{fin_}", DataBarRule(start_type="num", start_value=0,
+                                                                  end_type="num", end_value=1, color="C00000"))
+    somme_nets = sum(max(pm[m][1] - pm[m][2], 0) for m in pm)
+    net_global = max(sum(v[1] for v in pm.values()) - sum(v[2] for v in pm.values()), 0)
+    notes = []
+    if somme_nets != net_global:
+        notes.append("Le TOTAL retire tous les rattrapages, y compris ceux d'une matière sans cours perdu : il peut "
+                     f"être inférieur à la somme des lignes ({somme_nets} cours en additionnant les lignes, "
+                     f"{net_global} au total).")
+    if EXCLUES:
+        noms_exclus = sorted({l["matiere"] for l in lignes if norm(l["matiere"]).strip() in EXCLUES}) or EXCLUES
+        notes.append("Matières exclues des calculs, donc absentes de ce tableau : " + ", ".join(noms_exclus) + ".")
+    for k, texte in enumerate(notes):
+        c = wbm.cell(t_ + 2 + k, 1, texte)
+        c.font = Font(italic=True, color="7F6000")
+        wbm.merge_cells(start_row=t_ + 2 + k, start_column=1, end_row=t_ + 2 + k, end_column=9)
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+        wbm.row_dimensions[t_ + 2 + k].height = 34
+    for j, w in enumerate([30, 12, 12, 12, 16, 17, 12, 17, 17], 1):
+        wbm.column_dimensions[L(j)].width = w
+    wbm.freeze_panes = "B5"
+    wbm.page_setup.orientation = "landscape"
+    wbm.sheet_properties.pageSetUpPr.fitToPage = True
+    wbm.page_setup.fitToHeight = 0
     wb.save(sortie)
 
     from collections import Counter
@@ -1051,6 +1143,9 @@ def analyse(args, dossier):
     print(f"Heures perdues             : {perdu:.1f} h  ({cours_perdus} cours, {perdu / prevu:.1%})" if prevu else "")
     print(f"Heures rattrapées          : {h[RATTRAPAGE]:.1f} h  ({nb[RATTRAPAGE]} cours) -> solde net "
           f"{h[RATTRAPAGE] - perdu:+.1f} h")
+    reel_c, reel_h = max(cours_perdus - nb[RATTRAPAGE], 0), max(perdu - h[RATTRAPAGE], 0)
+    print(f"Réellement perdu           : {reel_h:.1f} h  ({reel_c} cours, "
+          f"{reel_c / cours_prevus:.1%} des cours prévus)" if cours_prevus else "")
     print("Un cours dure environ 55 min (0,92 h) : le nombre de cours est donc supérieur au nombre d'heures.")
     print(resume_fcpe)
     sans = sum(1 for l in lignes if l["duree_h"] is None)
