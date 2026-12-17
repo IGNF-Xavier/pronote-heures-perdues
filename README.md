@@ -16,7 +16,7 @@ non assurées depuis la rentrée, produit une analyse Excel et prépare la décl
 
 | Onglet | Contenu |
 |---|---|
-| Synthèse | heures prévues, perdues, rattrapées, solde et pourcentages |
+| Synthèse | heures prévues, perdues, rattrapées, solde et pourcentages, avec le nombre de cours en regard |
 | Saisie FCPE | les lignes à saisir dans Ouyapacours (matière, date, durée) |
 | Justificatifs FCPE | la liste cours par cours, avec les captures |
 | Par matière | totaux et graphiques |
@@ -28,7 +28,7 @@ non assurées depuis la rentrée, produit une analyse Excel et prépare la décl
 
 ## Installation
 
-1. Téléchargez `pronote_suivi-0.9.1.zip` depuis la page
+1. Téléchargez `pronote_suivi-0.9.2.zip` depuis la page
    [Releases](https://github.com/IGNF-Xavier/pronote-heures-perdues/releases) et extrayez-le.
 2. Ouvrez **`LISEZMOI.html`** : le mode d'emploi pas à pas, écrit pour une personne qui ne connaît pas
    l'informatique (ouvrir l'invite de commandes, installer Python, régler, lancer, lire le résultat).
@@ -66,7 +66,7 @@ python pronote_suivi.py --etape analyse
   `profil_navigateur`, la **session de connexion**. Ne les partagez pas et ne les publiez pas.
 - Si vous contribuez au dépôt, ne commitez jamais votre `parametres.ini` rempli.
 
-## État et limites (version 0.9.1)
+## État et limites (version 0.9.2)
 
 - Préversion, mise au point sur un seul établissement (collège, espace Parents).
 - L'outil lit la page de Pronote : une autre version ou un autre affichage peut demander des ajustements.

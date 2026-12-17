@@ -35,7 +35,7 @@
 </head>
 <body>
 
-<h1>Suivre les heures de cours de son enfant avec Pronote<br><small>Mode d'emploi pas à pas, sans connaissance en informatique (version 0.9.1)</small></h1>
+<h1>Suivre les heures de cours de son enfant avec Pronote<br><small>Mode d'emploi pas à pas, sans connaissance en informatique (version 0.9.2)</small></h1>
 
 <p><em>Outil non officiel, sans lien avec Index Éducation (éditeur de Pronote), la FCPE ou l'Éducation nationale.</em></p>
 
@@ -67,7 +67,7 @@ La préparation (étapes 1 à 5) se fait <strong>une seule fois</strong> et pren
 
 <h2 id="e1"><span class="num">1</span>Ranger le dossier de l'outil</h2>
 <ol>
-  <li>Téléchargez <strong>pronote_suivi-0.9.1.zip</strong> depuis la <a href="https://github.com/IGNF-Xavier/pronote-heures-perdues/releases" target="_blank" rel="noopener">page des versions</a>.</li>
+  <li>Téléchargez <strong>pronote_suivi-0.9.2.zip</strong> depuis la <a href="https://github.com/IGNF-Xavier/pronote-heures-perdues/releases" target="_blank" rel="noopener">page des versions</a>.</li>
   <li>Si vous avez reçu un fichier <strong>.zip</strong> : ouvrez votre dossier <em>Téléchargements</em>, faites un <strong>clic droit</strong> sur le fichier, choisissez <strong>Extraire tout…</strong>, puis <strong>Extraire</strong>.</li>
   <li>Placez le dossier <code>pronote_suivi</code> à un endroit facile à retrouver, par exemple <em>Documents</em> ou <em>Téléchargements</em>.</li>
   <li>Ouvrez ce dossier. Vous devez y voir :</li>
@@ -198,7 +198,7 @@ Excel : C:\...\pronote_suivi\sortie\pronote_analyse_20261127.xlsx</pre>
 <p>Dans le dossier <code>pronote_suivi</code>, ouvrez le dossier <strong><code>sortie</code></strong>, puis le fichier <strong><code>pronote_analyse_…xlsx</code></strong> (le plus récent). Les onglets sont en bas de la fenêtre Excel :</p>
 <div class="defile"><table>
 <tr><th>Onglet</th><th>Ce que vous y lisez</th></tr>
-<tr><td><strong>Synthèse</strong></td><td>L'essentiel : heures prévues, heures perdues (par motif), heures rattrapées, solde et pourcentages.</td></tr>
+<tr><td><strong>Synthèse</strong></td><td>L'essentiel : heures prévues, heures perdues (par motif), heures rattrapées, solde et pourcentages, avec en regard le <strong>nombre de cours</strong> et la durée moyenne d'un cours.</td></tr>
 <tr><td><strong>Saisie FCPE</strong></td><td>Ce qu'il faut taper dans l'outil de la FCPE (voir <a href="#fcpe">plus bas</a>).</td></tr>
 <tr><td><strong>Justificatifs FCPE</strong></td><td>La liste, cours par cours, avec la photo correspondante.</td></tr>
 <tr><td><strong>Par matière</strong></td><td>Une ligne par matière avec un TOTAL, et deux graphiques : les heures prévues (en bleu ce qui a été assuré, en rouge ce qui a été perdu, total écrit à droite de chaque barre) et la part perdue en %. Le petit tableau gris à droite sert aux graphiques : les <code>#N/A</code> qu'il contient sont normaux.</td></tr>
@@ -270,7 +270,7 @@ Excel : C:\...\pronote_suivi\sortie\pronote_analyse_20261127.xlsx</pre>
   <li><strong>Heures rattrapées</strong> : cours déplacés ou modifiés.</li>
   <li><strong>Solde net</strong> : rattrapées − perdues. Un nombre négatif = des heures réellement perdues.</li>
   <li><strong>% perdu brut</strong> : perdues ÷ prévues. <strong>% perdu net</strong> : après déduction des rattrapages.</li>
-  <li>La durée est celle indiquée par Pronote : un cours de 55 minutes compte pour 0,92 heure.</li>
+  <li>La durée est celle indiquée par Pronote : un cours de 55 minutes compte pour 0,92 heure. <strong>Le nombre de cours est donc supérieur au nombre d'heures</strong> (100 cours = 92 heures) : le tableau donne les deux, heures et nombre de cours, pour les heures prévues, perdues et rattrapées.</li>
   <li>Une grève n'est reconnue que si Pronote l'écrit ; sinon l'heure apparaît comme « Prof absent » ou « Annulé ».</li>
   <li>Les rattrapages qui n'apparaissent pas dans l'emploi du temps Pronote ne sont pas comptés.</li>
 </ul>

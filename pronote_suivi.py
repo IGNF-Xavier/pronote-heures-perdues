@@ -24,7 +24,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-__version__ = "0.9.1"
+__version__ = "0.9.2"
 
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
@@ -585,7 +585,8 @@ def onglets_fcpe(wb, lignes, sem_dir, sortie, jusqu_au):
             if semaine in images:
                 lien(ws.cell(r, 8), images[semaine], images[semaine].name)
             r += 1
-        recap.append((n, d["matiere"], len(par_date), total_decl, min(par_date), max(par_date), etat))
+        recap.append((n, d["matiere"], len(par_date), total_decl, len(d["cours"]), min(par_date), max(par_date),
+                      etat))
     t = r
     ws.cell(t, 1, "TOTAL")
     ws.cell(t, 4, f"=SUM(D11:D{t - 1})" if decl else 0).number_format = '0"h"'
@@ -594,13 +595,20 @@ def onglets_fcpe(wb, lignes, sem_dir, sortie, jusqu_au):
 
     r0 = t + 3
     ws.cell(r0 - 1, 1, "2. Récapitulatif des déclarations").font = Font(bold=True, size=12)
-    entete(ws, r0, ["Déclaration n°", "Matiere", "Nb de lignes", "Heures", "Première date", "Dernière date",
-                    "État"])
-    for r, (n, m, nb_l, h, d1, d2, etat) in enumerate(recap, r0 + 1):
-        for j, v in enumerate([n, m, nb_l, h, jour(d1), jour(d2), etat], 1):
+    entete(ws, r0, ["Déclaration n°", "Matiere", "Nb de lignes", "Heures à saisir", "Nb de cours",
+                    "Première date", "Dernière date", "État"])
+    for r, (n, m, nb_l, h, nb_c, d1, d2, etat) in enumerate(recap, r0 + 1):
+        for j, v in enumerate([n, m, nb_l, h, nb_c, jour(d1), jour(d2), etat], 1):
             ws.cell(r, j, v)
         ws.cell(r, 4).number_format = '0"h"'
-        ws.cell(r, 5).number_format = ws.cell(r, 6).number_format = "dd/mm/yyyy"
+        ws.cell(r, 6).number_format = ws.cell(r, 7).number_format = "dd/mm/yyyy"
+    tr = r0 + 1 + len(recap)
+    ws.cell(tr, 2, "TOTAL")
+    for j in (3, 4, 5):
+        ws.cell(tr, j, f"=SUM({L(j)}{r0 + 1}:{L(j)}{tr - 1})" if recap else 0)
+    ws.cell(tr, 4).number_format = '0"h"'
+    for j in range(1, 9):
+        ws.cell(tr, j).font, ws.cell(tr, j).fill = Font(bold=True), total
     for j, w in enumerate([19, 28, 14, 14, 23, 28, 14, 30, 58, 13], 1):
         ws.column_dimensions[L(j)].width = w
     ws.freeze_panes = "C11"
@@ -729,8 +737,14 @@ def analyse(args, dossier):
         """brut=True : durées réelles de chaque ligne (onglet matières) ; le TOTAL ne
         retient que les lignes 'Inclus = Oui'."""
         D = RAW if brut else DUR
+        base = 15 if brut else 13          # 1re colonne des nombres de cours
+        extra = "" if brut else f',{rng(INC)},"Oui"'
+        nb_cours = lambda i, crit=None: (
+            f'COUNTIFS({rng(cle_col)},$A{i}{extra})' if crit is None else
+            f'COUNTIFS({rng(cle_col)},$A{i},{rng(CAT)},"{crit}"{extra})')
         entete(ws, 1, [titre_cle] + ent + (["Inclus dans le total ?", "Heures assurées (prévues − perdues, h)"]
-                                           if brut else []))
+                                           if brut else [])
+               + ["Cours prévus (nb)", "Cours perdus (nb)", "Cours rattrapés (nb)", "% de cours perdus"])
         n = len(valeurs)
         for i, v in enumerate(valeurs, 2):
             c = ws.cell(i, 1, v)
@@ -740,7 +754,7 @@ def analyse(args, dossier):
             if brut:
                 ws.cell(i, 13, "Non" if norm(v).strip() in EXCLUES else "Oui")
                 if ws.cell(i, 13).value == "Non":
-                    for jj in range(1, 15):
+                    for jj in range(1, base + 4):
                         ws.cell(i, jj).font = Font(italic=True, color="808080")
             ws.cell(i, 2, f'=SUMIF({rng(cle_col)},$A{i},{rng(D)})-{k(RATTRAPAGE)}')
             ws.cell(i, 3, "=" + k("Prof absent"))
@@ -755,6 +769,10 @@ def analyse(args, dossier):
             ws.cell(i, 12, f"=IF(B{i}=0,0,MAX(G{i}-H{i},0)/B{i})")
             if brut:
                 ws.cell(i, 14, f"=B{i}-G{i}")
+            ws.cell(i, base, f"={nb_cours(i)}-{nb_cours(i, RATTRAPAGE)}")
+            ws.cell(i, base + 1, "=" + "+".join(nb_cours(i, c) for c in PERDUES))
+            ws.cell(i, base + 2, "=" + nb_cours(i, RATTRAPAGE))
+            ws.cell(i, base + 3, f"=IF({L(base)}{i}=0,0,{L(base + 1)}{i}/{L(base)}{i})")
         t = n + 2
         ws.cell(t, 1, "TOTAL")
         for j in range(2, 11):
@@ -766,7 +784,11 @@ def analyse(args, dossier):
         ws.cell(t, 12, f"=IF(B{t}=0,0,MAX(G{t}-H{t},0)/B{t})")
         if brut:
             ws.cell(t, 14, f'=SUMIF($M$2:$M${t - 1},"Oui",N2:N{t - 1})')
-        for j in range(1, 13 + (2 if brut else 0)):
+        for j in range(base, base + 3):
+            ws.cell(t, j, f'=SUMIF($M$2:$M${t - 1},"Oui",{L(j)}2:{L(j)}{t - 1})' if brut
+                    else f"=SUM({L(j)}2:{L(j)}{t - 1})")
+        ws.cell(t, base + 3, f"=IF({L(base)}{t}=0,0,{L(base + 1)}{t}/{L(base)}{t})")
+        for j in range(1, base + 4):
             ws.cell(t, j).font = Font(bold=True)
             ws.cell(t, j).fill = fond_tot
         for r in range(2, t + 1):
@@ -775,9 +797,12 @@ def analyse(args, dossier):
             if brut:      # unité dans les colonnes tracées : les étiquettes du graphique la reprennent
                 ws.cell(r, 7).number_format = ws.cell(r, 14).number_format = '0.0" h"'
             ws.cell(r, 11).number_format = ws.cell(r, 12).number_format = "0.0%"
+            for j in range(base, base + 3):
+                ws.cell(r, j).number_format = "0"
+            ws.cell(r, base + 3).number_format = "0.0%"
         ws.freeze_panes = "B2"
         ws.column_dimensions["A"].width = 34
-        for j in range(2, 15):
+        for j in range(2, base + 4):
             ws.column_dimensions[L(j)].width = 15
         if brut and EXCLUES:
             ws.cell(t + 1, 1, "Matières en gris : affichées mais exclues du TOTAL, de la Synthèse et de "
@@ -793,13 +818,13 @@ def analyse(args, dossier):
     from openpyxl.drawing.line import LineProperties
     from openpyxl.drawing.text import CharacterProperties, Paragraph, ParagraphProperties
 
-    # ---- tableau de données dédié aux graphiques (colonnes P:T) ------------------------------
+    # ---- tableau de données dédié aux graphiques (colonnes T:Y) ------------------------------
     # matières incluses seulement (la vie de classe etc. sont hors graphiques), ordre inversé
     # pour que la 1re matière soit en haut sans retourner l'axe, #N/A à la place de 0 pour ne
     # pas afficher d'étiquettes « 0,0 ».
     lignes_incl = [(i, v) for i, v in enumerate(matieres, 2) if norm(v).strip() not in EXCLUES]
     lignes_incl.reverse()
-    CG = 16   # colonne P
+    CG = 20   # colonne T (après les colonnes de nombre de cours)
     titres_g = ["Données des graphiques (matières incluses)", "Heures assurées", "Heures perdues",
                 "% perdu brut", "% perdu net (après rattrapage)", "Total prévu (valeur à droite des barres)"]
     for j, t in enumerate(titres_g):
@@ -895,36 +920,50 @@ def analyse(args, dossier):
     ws["A2"] = (f"Du {min(semaines):%d/%m/%Y} au {max(semaines) + dt.timedelta(days=6):%d/%m/%Y}"
                 f"  -  {len(semaines)} semaines avec cours  -  généré le {dt.date.today():%d/%m/%Y}")
     cat_h = lambda c: f'SUMIF({rng(CAT)},"{c}",{rng(DUR)})'
+    cat_n = lambda c: f'COUNTIFS({rng(CAT)},"{c}",{rng(INC)},"Oui")'
+    autres = [c for c in PERDUES if c not in ("Prof absent", "Annulé", "Grève")]
+    # (libellé, formule des heures, formule du nombre de cours)
     bilan = [
-        ("Heures affichées dans l'emploi du temps (tous créneaux)", f"=SUM({rng(DUR)})"),
-        ("  dont rattrapages (cours déplacés / modifiés, créneaux ajoutés)", "=" + cat_h(RATTRAPAGE)),
-        ("HEURES PRÉVUES à l'origine", "=B4-B5"),
-        ("", None),
-        ("Heures perdues : prof absent", "=" + cat_h("Prof absent")),
-        ("Heures perdues : annulé", "=" + cat_h("Annulé")),
-        ("Heures perdues : grève", "=" + cat_h("Grève")),
-        ("Heures perdues : autres (dispensé, absence élève)",
-         "=" + "+".join(cat_h(c) for c in PERDUES if c not in ("Prof absent", "Annulé", "Grève"))),
-        ("TOTAL heures perdues", "=SUM(B8:B11)"),
-        ("Heures rattrapées (déplacé / modifié)", "=B5"),
-        ("SOLDE NET (rattrapées − perdues)", "=B13-B12"),
-        ("", None),
+        ("Heures affichées dans l'emploi du temps (tous créneaux)", f"=SUM({rng(DUR)})",
+         f'=COUNTIF({rng(INC)},"Oui")'),
+        ("  dont rattrapages (cours déplacés / modifiés, créneaux ajoutés)", "=" + cat_h(RATTRAPAGE),
+         "=" + cat_n(RATTRAPAGE)),
+        ("HEURES PRÉVUES à l'origine", "=B4-B5", "=C4-C5"),
+        ("", None, None),
+        ("Heures perdues : prof absent", "=" + cat_h("Prof absent"), "=" + cat_n("Prof absent")),
+        ("Heures perdues : annulé", "=" + cat_h("Annulé"), "=" + cat_n("Annulé")),
+        ("Heures perdues : grève", "=" + cat_h("Grève"), "=" + cat_n("Grève")),
+        ("Heures perdues : autres (dispensé, absence élève)", "=" + "+".join(cat_h(c) for c in autres),
+         "=" + "+".join(cat_n(c) for c in autres)),
+        ("TOTAL heures perdues", "=SUM(B8:B11)", "=SUM(C8:C11)"),
+        ("Heures rattrapées (déplacé / modifié)", "=B5", "=C5"),
+        ("SOLDE NET (rattrapées − perdues)", "=B13-B12", "=C13-C12"),
+        ("", None, None),
         ("Heures perdues appariées à un rattrapage identifié",
-         f'=SUMIF({rng(COMP)},"Oui",{rng(DUR)})'),
-        ("Heures remplacées par un autre enseignant (cours assuré, info)", "=" + cat_h("Remplacé")),
-        ("", None),
-        ("% d'heures perdues (brut)", "=IF(B6=0,0,B12/B6)"),
-        ("% d'heures perdues après rattrapage (net)", "=IF(B6=0,0,MAX(B12-B13,0)/B6)"),
+         f'=SUMIF({rng(COMP)},"Oui",{rng(DUR)})', f'=COUNTIFS({rng(COMP)},"Oui",{rng(INC)},"Oui")'),
+        ("Heures remplacées par un autre enseignant (cours assuré, info)", "=" + cat_h("Remplacé"),
+         "=" + cat_n("Remplacé")),
+        ("", None, None),
+        ("% perdu brut (heures | cours)", "=IF(B6=0,0,B12/B6)", "=IF(C6=0,0,C12/C6)"),
+        ("% perdu après rattrapage (heures | cours)", "=IF(B6=0,0,MAX(B12-B13,0)/B6)",
+         "=IF(C6=0,0,MAX(C12-C13,0)/C6)"),
+        ("", None, None),
+        ("Durée moyenne d'un cours (minutes)", "=IF(C4=0,0,B4/C4*60)", None),
     ]
-    entete(ws, 3, ["Indicateur", "Heures / taux"])
-    for k, (lib, f) in enumerate(bilan, 4):
+    entete(ws, 3, ["Indicateur", "Heures (ou taux en heures)", "Nombre de cours (ou taux en cours)"])
+    for k, (lib, f, fn) in enumerate(bilan, 4):
         ws.cell(k, 1, lib)
+        pct = lib.startswith("%")
         if f:
             ws.cell(k, 2, f)
-            ws.cell(k, 2).number_format = "0.0%" if lib.startswith("%") else "0.0"
+            ws.cell(k, 2).number_format = "0.0%" if pct else ("0" if "minutes" in lib else "0.0")
+        if fn:
+            ws.cell(k, 3, fn)
+            ws.cell(k, 3).number_format = "0.0%" if pct else "0"
         if lib.isupper() or lib.startswith(("HEURES", "TOTAL", "SOLDE")):
-            ws.cell(k, 1).font = ws.cell(k, 2).font = Font(bold=True)
-            ws.cell(k, 1).fill = ws.cell(k, 2).fill = fond_tot
+            for c in (1, 2, 3):
+                ws.cell(k, c).font = Font(bold=True)
+                ws.cell(k, c).fill = fond_tot
     r0 = 4 + len(bilan) + 2
     entete(ws, r0, ["Catégorie (détail)", "Nb de cours", "Heures"])
     for k, cat in enumerate(cats, r0 + 1):
@@ -938,7 +977,8 @@ def analyse(args, dossier):
     ws.cell(kt + 2, 1, "Principe : un cours « déplacé / modifié » est le nouveau créneau d'un cours perdu "
                        "(annulé, prof absent, grève). L'outil apparie chaque rattrapage à une heure perdue "
                        "de la même matière à ±" + str(FENETRE_JOURS) + " jours (colonne « Lien » de Détail). "
-                       "Les heures viennent des infobulles Pronote ; un cours dure ici 55 min = 0,92 h. "
+                       "Les heures viennent des infobulles Pronote ; un cours dure ici 55 min = 0,92 h : "
+                       "100 cours représentent donc 92 heures, d'où deux colonnes (heures et nombre de cours). "
                        "Corrigez une catégorie dans Détail : tout se met à jour.").alignment = \
         Alignment(wrap_text=True, vertical="top")
     ws.merge_cells(start_row=kt + 2, start_column=1, end_row=kt + 2, end_column=3)
@@ -951,8 +991,8 @@ def analyse(args, dossier):
                            f"dont {sum(l['duree_h'] or 0 for l in exclus if l['categorie'] in PERDUES):.1f} h perdues."
                 ).font = Font(italic=True, color="7F6000")
     ws.column_dimensions["A"].width = 68
-    ws.column_dimensions["B"].width = 16
-    ws.column_dimensions["C"].width = 14
+    ws.column_dimensions["B"].width = 20
+    ws.column_dimensions["C"].width = 22
 
     # ---------------------------------------------------------------- Captures
     wc = wb.create_sheet("Captures")
@@ -993,20 +1033,25 @@ def analyse(args, dossier):
     wb.save(sortie)
 
     from collections import Counter
-    h = Counter()
+    h, nb = Counter(), Counter()
     for l in lignes:
         if norm(l["matiere"]).strip() not in EXCLUES:
             h[l["categorie"]] += l["duree_h"] or 0
+            nb[l["categorie"]] += 1
     perdu = sum(h[c] for c in PERDUES)
     prevu = sum(h.values()) - h[RATTRAPAGE]
     print(f"\nExcel : {sortie}")
     print(f"{len(lignes)} cours sur {len(semaines)} semaines")
     for c in cats:
         if h[c]:
-            print(f"  {c:<18} {h[c]:6.1f} h")
-    print(f"Heures prévues à l'origine : {prevu:.1f} h")
-    print(f"Heures perdues             : {perdu:.1f} h ({perdu / prevu:.1%})" if prevu else "")
-    print(f"Heures rattrapées          : {h[RATTRAPAGE]:.1f} h  -> solde net {h[RATTRAPAGE] - perdu:+.1f} h")
+            print(f"  {c:<18} {h[c]:6.1f} h  ({nb[c]} cours)")
+    cours_perdus = sum(nb[c] for c in PERDUES)
+    cours_prevus = sum(nb.values()) - nb[RATTRAPAGE]
+    print(f"Heures prévues à l'origine : {prevu:.1f} h  ({cours_prevus} cours)")
+    print(f"Heures perdues             : {perdu:.1f} h  ({cours_perdus} cours, {perdu / prevu:.1%})" if prevu else "")
+    print(f"Heures rattrapées          : {h[RATTRAPAGE]:.1f} h  ({nb[RATTRAPAGE]} cours) -> solde net "
+          f"{h[RATTRAPAGE] - perdu:+.1f} h")
+    print("Un cours dure environ 55 min (0,92 h) : le nombre de cours est donc supérieur au nombre d'heures.")
     print(resume_fcpe)
     sans = sum(1 for l in lignes if l["duree_h"] is None)
     if sans:
